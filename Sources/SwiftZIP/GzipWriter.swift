@@ -78,7 +78,7 @@ extension GzipMember {
     }
 
     /// The XFL header byte for a level: 2 slowest/best, 4 fastest, 0 otherwise (RFC 1952).
-    private static func extraFlags(for level: CompressionLevel) -> UInt8 {
+    static func extraFlags(for level: CompressionLevel) -> UInt8 {
         switch level {
         case .best: return 2
         case .fastest: return 4
