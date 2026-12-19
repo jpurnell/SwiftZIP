@@ -29,7 +29,10 @@ Gzip can be written as well as read. Additive: no existing signature changes.
   `.fastest`, 9.6x at `.best`; about 0.07 s at `.normal`, 0.03 s at `.fastest`, 0.2 s at
   `.best` (release). Peak memory above the input: about 3 MB for that JSON, about 11 MB for
   10 MiB of incompressible data
-- Linux has not been run from this repository; see the project summary
+- Linux: all 184 tests pass on x86_64 (native, Swift 6.4.3) and aarch64 (Debian 13,
+  cross-compiled with the `6.4.2-RELEASE_debian_trixie_aarch64` SDK and run on the target).
+  `Package.swift` now names zlib's `pkgConfig` and `providers` (apt `zlib1g-dev`), and
+  `scripts/linux-check.sh` runs the native check
 
 ## [0.8.1] - 2026-10-02
 
