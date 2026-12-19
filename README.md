@@ -36,7 +36,7 @@ Add SwiftZIP to your `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/jpurnell/SwiftZIP.git", from: "0.8.0"),
+    .package(url: "https://github.com/jpurnell/SwiftZIP.git", from: "1.0.0"),
 ]
 ```
 
@@ -161,7 +161,12 @@ and `..` components itself.
 
 - No encryption support
 - No multi-disk archive support
-- Archives and gzip members are read into memory; there is no streaming reader yet
+- Archives and gzip files are read into memory; there is no streaming reader yet (planned for 1.1)
+
+## Versioning
+
+SwiftZIP follows semantic versioning from 1.0.0. `ZIPError` may gain cases in a later minor
+release, so include `@unknown default` when you `switch` over it.
 
 ## License
 

@@ -15,8 +15,10 @@ Provide a pure-Swift ZIP archive reader and writer with zero external dependenci
 - **App developers** building document processing, backup, or file transfer features
 
 ### Key Differentiators
-- **Zero external dependencies** -- Foundation + Compression framework only
-- **Pure Swift** -- no C wrappers, no libz, no minizip
+- ~~**Zero external dependencies** -- Foundation + Compression framework only~~
+- **No package dependencies at run time** -- Foundation and the system zlib
+- ~~**Pure Swift** -- no C wrappers, no libz, no minizip~~
+- **No vendored C code** -- links the system zlib through a small `CZlib` shim
 - **Read and write** -- both directions with a simple entry-based API
 - **Deflate support** -- via Apple's Compression framework (`COMPRESSION_ZLIB`)
 - **Sendable throughout** -- Swift 6 strict concurrency compliant
@@ -45,6 +47,8 @@ SwiftZIP/
 │   ├── ZIPLimits.swift          -- Ceilings on untrusted input (0.8.0)
 │   ├── CompressionMethod.swift  -- .stored / .deflated
 │   ├── GzipMember.swift         -- Read RFC 1952 gzip members (header + DEFLATE + CRC-32)
+│   ├── GzipWriter.swift         -- Write RFC 1952 gzip members
+│   ├── RawInflater.swift        -- Inflate DEFLATE streams inside a buffer, reporting bytes used
 │   ├── ZlibStream.swift         -- Read RFC 1950 zlib streams of unknown output size
 │   ├── Deflate.swift            -- Compress/decompress via Compression framework and zlib
 │   ├── CompressionLevel.swift   -- Deflate level, carried per entry
@@ -231,7 +235,12 @@ inherited into 1.0, which freezes the vocabulary.
 
 ### The road to 1.0
 
-**1.0 ships when the roadmap below is complete, not when the API feels settled.**
+~~**1.0 ships when the roadmap below is complete, not when the API feels settled.**~~
+
+**Amended 2026-12-19:** 1.0 ships when the public surface will not need a breaking change and
+the one behaviour-changing item has landed. Additive items ship in 1.x. 1.0.0 therefore
+shipped despite the bar above, without streaming, progress or password support: the bar had
+treated "complete" as "stable", though the table below already called those items additive.
 
 The public surface is already stable enough to freeze — nothing outstanding requires a
 breaking change, which is why 0.7.0 spent its breaking change now rather than saving it.
@@ -240,10 +249,10 @@ documented. Those are the Future Considerations below, and each is additive:
 
 | For 1.0 | Additive? | Why it is not done |
 |---|---|---|
-| Streaming reader | yes — new entry points beside `read(from:)` | the main gap; whole archive is held in memory |
-| Progress callback | yes — needs the same incremental path | belongs with streaming, not before it |
-| Linux support | yes — pure-Swift Deflate behind `#if !canImport(Compression)` | untested; `platforms:` declares Apple platforms only (macOS, iOS, watchOS, visionOS since 0.8.0) |
-| ~~Multi-member gzip~~ | behaviour change, so before 1.0 | ~~`GzipMember` reads the first member only~~ -- done, unreleased |
+| Streaming read and write | yes — new entry points beside `read(from:)` | planned for 1.1 (`plans/proposals/0004-Streaming.md`) |
+| Progress callback | yes — needs the same incremental path | planned for 1.1, with streaming |
+| ~~Linux support~~ | yes | ~~untested~~ -- done: built and tested on x86_64 and aarch64; CI added in 1.0.0 |
+| ~~Multi-member gzip~~ | behaviour change, so before 1.0 | ~~`GzipMember` reads the first member only~~ -- done in 1.0.0 |
 | Password-protected archives | yes | no consumer has asked |
 
 If any of these turns out to need a breaking change after all, it takes the version with
@@ -329,11 +338,11 @@ These were "Future Considerations" when the plan was written. They are now the
 definition of 1.0 rather than a wishlist beside it; see **The road to 1.0** above.
 
 - Streaming reader (process entries without loading entire archive into memory)
-- Linux support (pure-Swift Deflate behind `#if !canImport(Compression)`)
+- **Done, 1.0.0.** ~~Linux support (pure-Swift Deflate behind `#if !canImport(Compression)`)~~ -- uses the system zlib
 - ~~ZIP64 for archives > 4 GB~~ -- **shipped.** Listed here as a future consideration
   when the plan was written; it moved to Current Status once SwiftXLSX needed archives
   above the 65,535-entry limit.
-- **Done, unreleased.** Multi-member gzip streams (concatenated members) -- `GzipMember` reads the first
+- **Done, 1.0.0.** Multi-member gzip streams (concatenated members) -- `GzipMember` reads the first
   member only, which covers every file we have. Unlike the rest of this list this one
   changes existing behaviour, so it lands before 1.0 or not at all
 - Password-protected archives

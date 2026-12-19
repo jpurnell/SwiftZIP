@@ -86,6 +86,12 @@ do {
 
 ``GzipMember`` and ``ZlibStream`` take the same ceiling as a `limit:` argument.
 
+``ZIPReader``, ``GzipMember`` and ``ZlibStream`` read their whole input into memory and
+return their whole output.
+
+A later minor release may add a ``ZIPError`` case. Include `@unknown default` when you
+`switch` over it.
+
 ### Reading a gzip file
 
 ``GzipMember/read(contentsOf:limit:)`` accepts both compressed and plain files, so a

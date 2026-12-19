@@ -1,0 +1,22 @@
+# Builds and tests SwiftZIP on Linux, where zlib does all compression.
+name: Linux
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container: swift:6.4-noble
+    steps:
+      - name: Install zlib headers
+        run: apt-get update && apt-get install -y zlib1g-dev
+      - uses: actions/checkout@v4
+      - run: swift build
+      - run: swift test

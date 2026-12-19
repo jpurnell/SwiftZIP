@@ -1,0 +1,270 @@
+import Foundation
+import CZlib
+
+// THROWAWAY SPIKE. Not for the repository. Proves the two hard parts of streaming:
+// (1) reading a ZIP from a non-seekable source with bit 3 (data descriptors) and unknown sizes;
+// (2) writing one with no seek-back, deflate state kept across chunks, zip64-safe descriptors.
+
+enum SpikeEvent: Equatable {
+    case start(path: String, method: UInt16, bit3: Bool, zip64: Bool)
+    case data(Data)
+    case end(crc: UInt32, compressed: UInt64, uncompressed: UInt64)
+    case directory(records: Int)
+}
+
+struct SpikeError: Error, CustomStringConvertible { let description: String }
+
+final class SpikeSequentialReader {
+    private var buf: [UInt8] = []
+    private enum State { case header, body, descriptor, central, done }
+    private var state = State.header
+    private var method: UInt16 = 0
+    private var bit3 = false
+    private var zip64 = false
+    private var declaredCompressed: UInt64 = 0
+    private var declaredUncompressed: UInt64 = 0
+    private var crc: UInt = 0
+    private var outCount: UInt64 = 0
+    private var inCount: UInt64 = 0
+    private var stream = z_stream()
+    private var inflating = false
+    private var centralRecords = 0
+    private(set) var peakBuffer = 0
+
+    private func u16(_ o: Int) -> Int { Int(buf[o]) | Int(buf[o+1]) << 8 }
+    private func u32(_ o: Int) -> UInt64 { UInt64(u16(o)) | UInt64(u16(o+2)) << 16 }
+    private func u64(_ o: Int) -> UInt64 { u32(o) | u32(o+4) << 32 }
+
+    func feed(_ chunk: Data) throws -> [SpikeEvent] {
+        buf.append(contentsOf: chunk)
+        peakBuffer = max(peakBuffer, buf.count)
+        var events: [SpikeEvent] = []
+        while try step(&events) {}
+        return events
+    }
+
+    func finish() throws {
+        guard state == .done || (state == .header && buf.isEmpty) else { throw ZIPError.truncated }
+    }
+
+    /// Returns true when it made progress and should be called again.
+    private func step(_ events: inout [SpikeEvent]) throws -> Bool {
+        switch state {
+        case .done: return false
+        case .header:
+            guard buf.count >= 4 else { return false }
+            let sig = u32(0)
+            if sig == 0x02014b50 { state = .central; return true }
+            if sig == 0x06054b50 || sig == 0x06064b50 { state = .done; events.append(.directory(records: centralRecords)); return false }
+            guard sig == 0x04034b50 else { throw ZIPError.invalidSignature }
+            guard buf.count >= 30 else { return false }
+            let n = u16(26), x = u16(28)
+            guard buf.count >= 30 + n + x else { return false }
+            let flags = u16(6)
+            method = UInt16(u16(8))
+            bit3 = flags & 8 != 0
+            var cs = u32(18), us = u32(22)
+            let name = String(decoding: buf[30..<30+n], as: UTF8.self)
+            // local extra: tag 1 means zip64
+            zip64 = false
+            var p = 30 + n; let end = p + x
+            while p + 4 <= end {
+                let tag = u16(p), sz = u16(p+2)
+                if tag == 1 {
+                    zip64 = true
+                    if !bit3 { var q = p + 4; if us == 0xFFFFFFFF { us = u64(q); q += 8 }; if cs == 0xFFFFFFFF { cs = u64(q) } }
+                }
+                p += 4 + sz
+            }
+            declaredCompressed = bit3 ? 0 : cs
+            declaredUncompressed = bit3 ? 0 : us
+            buf.removeFirst(30 + n + x)
+            crc = 0; outCount = 0; inCount = 0
+            if method == 8 {
+                stream = z_stream()
+                guard inflateInit2_(&stream, -15, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size)) == Z_OK else { throw ZIPError.decompressionFailed("init") }
+                inflating = true
+            } else if method == 0 {
+            } else { throw ZIPError.unsupportedCompressionMethod(method) }
+            events.append(.start(path: name, method: method, bit3: bit3, zip64: zip64))
+            state = .body
+            return true
+        case .body:
+            if method == 0 && bit3 {
+                // End is not declared: look for a signed descriptor whose crc and sizes match what was read.
+                let width = zip64 ? 8 : 4
+                let need = 4 + 4 + 2 * width
+                var k = 0
+                while k + need <= buf.count {
+                    if u32(k) == 0x08074b50 {
+                        var c = crc
+                        buf.withUnsafeBufferPointer { c = crc32(c, $0.baseAddress, uInt(k)) }
+                        let dc = u32(k + 4)
+                        let cs = width == 8 ? u64(k + 8) : u32(k + 8)
+                        if dc == UInt64(UInt32(c)) && cs == inCount + UInt64(k) {
+                            if k > 0 { let d = Data(buf[0..<k]); buf.removeFirst(k); crc = c; inCount += UInt64(k); outCount += UInt64(k); events.append(.data(d)) }
+                            state = .descriptor; return true
+                        }
+                    }
+                    k += 1
+                }
+                let safe = buf.count - (need - 1)
+                if safe > 0 {
+                    let d = Data(buf[0..<safe]); buf.removeFirst(safe)
+                    d.withUnsafeBytes { crc = crc32(crc, $0.bindMemory(to: UInt8.self).baseAddress, uInt(safe)) }
+                    inCount += UInt64(safe); outCount += UInt64(safe); events.append(.data(d))
+                }
+                return false
+            }
+            if method == 0 {
+                let want = Int(declaredCompressed - inCount)
+                let take = min(want, buf.count)
+                if take > 0 {
+                    let d = Data(buf[0..<take]); buf.removeFirst(take)
+                    d.withUnsafeBytes { crc = crc32(crc, $0.bindMemory(to: UInt8.self).baseAddress, uInt(take)) }
+                    inCount += UInt64(take); outCount += UInt64(take); events.append(.data(d))
+                }
+                if inCount == declaredCompressed { return try finishEntry(&events) }
+                return false
+            }
+            guard !buf.isEmpty else { return false }
+            var out = [UInt8](repeating: 0, count: 65536)
+            var status: Int32 = Z_OK
+            var consumed = 0, produced = 0
+            let avail = buf.count
+            buf.withUnsafeMutableBufferPointer { ib in
+                out.withUnsafeMutableBufferPointer { ob in
+                    stream.next_in = ib.baseAddress; stream.avail_in = uInt(avail)
+                    stream.next_out = ob.baseAddress; stream.avail_out = uInt(ob.count)
+                    status = inflate(&stream, Z_NO_FLUSH)
+                    consumed = avail - Int(stream.avail_in)
+                    produced = ob.count - Int(stream.avail_out)
+                }
+            }
+            guard status == Z_OK || status == Z_STREAM_END || status == Z_BUF_ERROR else { throw ZIPError.decompressionFailed("inflate \(status)") }
+            buf.removeFirst(consumed); inCount += UInt64(consumed)
+            if produced > 0 {
+                let d = Data(out[0..<produced])
+                d.withUnsafeBytes { crc = crc32(crc, $0.bindMemory(to: UInt8.self).baseAddress, uInt(produced)) }
+                outCount += UInt64(produced); events.append(.data(d))
+            }
+            if status == Z_STREAM_END { inflateEnd(&stream); inflating = false; return try finishEntry(&events) }
+            return consumed > 0 || produced > 0
+        case .descriptor:
+            guard buf.count >= 4 else { return false }
+            var o = 0
+            if u32(0) == 0x08074b50 { o = 4 }
+            let width = zip64 ? 8 : 4
+            guard buf.count >= o + 4 + 2 * width else { return false }
+            let c = UInt32(u32(o)); let cs = width == 8 ? u64(o+4) : u32(o+4); let us = width == 8 ? u64(o+12) : u32(o+8)
+            guard c == UInt32(crc), cs == inCount, us == outCount else { throw ZIPError.checksumMismatch(path: nil, expected: c, actual: UInt32(crc)) }
+            buf.removeFirst(o + 4 + 2 * width)
+            events.append(.end(crc: c, compressed: cs, uncompressed: us))
+            state = .header
+            return true
+        case .central:
+            guard buf.count >= 4 else { return false }
+            guard u32(0) == 0x02014b50 else { state = .header; return true }
+            guard buf.count >= 46 else { return false }
+            let total = 46 + u16(28) + u16(30) + u16(32)
+            guard buf.count >= total else { return false }
+            buf.removeFirst(total); centralRecords += 1
+            return true
+        }
+    }
+
+    private func finishEntry(_ events: inout [SpikeEvent]) throws -> Bool {
+        if bit3 { state = .descriptor; return true }
+        guard UInt32(crc) != 0 || outCount == 0 || true else { return false }
+        events.append(.end(crc: UInt32(crc), compressed: inCount, uncompressed: outCount))
+        state = .header
+        return true
+    }
+}
+
+final class SpikeStreamWriter {
+    private(set) var written: UInt64 = 0
+    private let sink: (Data) -> Void
+    private var central = Data()
+    private var count = 0
+    private var stream = z_stream()
+    private var open = false
+    private var crc: UInt = 0, usize: UInt64 = 0, csize: UInt64 = 0
+    private var curPath = Data(), curOffset: UInt64 = 0, curMethod: UInt16 = 8
+
+    init(sink: @escaping (Data) -> Void) { self.sink = sink }
+
+    private func emit(_ d: Data) { sink(d); written += UInt64(d.count) }
+    private func le16(_ v: UInt16) -> Data { Data([UInt8(v & 255), UInt8(v >> 8)]) }
+    private func le32(_ v: UInt32) -> Data { le16(UInt16(v & 0xFFFF)) + le16(UInt16(v >> 16)) }
+    private func le64(_ v: UInt64) -> Data { le32(UInt32(v & 0xFFFFFFFF)) + le32(UInt32(v >> 32)) }
+
+    func begin(path: String, deflate: Bool) throws {
+        precondition(!open)
+        curPath = Data(path.utf8); curOffset = written; curMethod = deflate ? 8 : 0
+        crc = 0; usize = 0; csize = 0
+        if deflate {
+            stream = z_stream()
+            guard deflateInit2_(&stream, Z_DEFAULT_COMPRESSION, Z_DEFLATED, -15, 8, Z_DEFAULT_STRATEGY, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size)) == Z_OK else { throw ZIPError.decompressionFailed("init") }
+        }
+        let t = DOSTime.encode(Date())
+        var h = Data()
+        h += le32(0x04034b50) + le16(45) + le16(0x0808) + le16(curMethod) + le16(t.time) + le16(t.date)
+        h += le32(0) + le32(0xFFFFFFFF) + le32(0xFFFFFFFF) + le16(UInt16(curPath.count)) + le16(20)
+        h += curPath
+        h += le16(1) + le16(16) + le64(0) + le64(0)   // zip64 extra, sizes unknown
+        emit(h); open = true
+    }
+
+    func write(_ chunk: Data) throws {
+        precondition(open)
+        chunk.withUnsafeBytes { crc = crc32(crc, $0.bindMemory(to: UInt8.self).baseAddress, uInt(chunk.count)) }
+        usize += UInt64(chunk.count)
+        guard curMethod == 8 else { csize += UInt64(chunk.count); emit(chunk); return }
+        try run(chunk, flush: Z_NO_FLUSH)
+    }
+
+    private func run(_ input: Data, flush: Int32) throws {
+        var src = [UInt8](input)
+        var out = [UInt8](repeating: 0, count: 65536)
+        var status: Int32 = Z_OK
+        try src.withUnsafeMutableBufferPointer { ib in
+            stream.next_in = ib.baseAddress; stream.avail_in = uInt(ib.count)
+            repeat {
+                var produced = 0
+                out.withUnsafeMutableBufferPointer { ob in
+                    stream.next_out = ob.baseAddress; stream.avail_out = uInt(ob.count)
+                    status = deflate(&stream, flush)
+                    produced = ob.count - Int(stream.avail_out)
+                }
+                guard status == Z_OK || status == Z_STREAM_END || status == Z_BUF_ERROR else { throw ZIPError.decompressionFailed("deflate \(status)") }
+                if produced > 0 { csize += UInt64(produced); emit(Data(out[0..<produced])) }
+            } while stream.avail_out == 0 || (flush == Z_FINISH && status != Z_STREAM_END)
+        }
+    }
+
+    func end() throws {
+        precondition(open)
+        if curMethod == 8 { try run(Data(), flush: Z_FINISH); deflateEnd(&stream) }
+        emit(le32(0x08074b50) + le32(UInt32(crc)) + le64(csize) + le64(usize))
+        let t = DOSTime.encode(Date())
+        var c = Data()
+        c += le32(0x02014b50) + le16(0x031E) + le16(45) + le16(0x0808) + le16(curMethod) + le16(t.time) + le16(t.date)
+        c += le32(UInt32(crc)) + le32(0xFFFFFFFF) + le32(0xFFFFFFFF) + le16(UInt16(curPath.count)) + le16(28) + le16(0) + le16(0) + le16(0)
+        c += le32(0o100644 << 16) + le32(0xFFFFFFFF) + curPath
+        c += le16(1) + le16(24) + le64(usize) + le64(csize) + le64(curOffset)
+        central += c; count += 1; open = false
+    }
+
+    func finish() {
+        let cdOffset = written
+        emit(central)
+        let cdSize = UInt64(central.count)
+        let z64 = written
+        var z = Data()
+        z += le32(0x06064b50) + le64(44) + le16(45) + le16(45) + le32(0) + le32(0) + le64(UInt64(count)) + le64(UInt64(count)) + le64(cdSize) + le64(cdOffset)
+        z += le32(0x07064b50) + le32(0) + le64(z64) + le32(1)
+        z += le32(0x06054b50) + le16(0) + le16(0) + le16(0xFFFF) + le16(0xFFFF) + le32(0xFFFFFFFF) + le32(0xFFFFFFFF) + le16(0)
+        emit(z)
+    }
+}

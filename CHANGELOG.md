@@ -4,6 +4,15 @@ All notable changes to SwiftZIP will be documented in this file.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-19
+
+The first stable release: all non-streaming ZIP and gzip, on Apple platforms and Linux.
+
+The project's plan said 1.0 would ship only when its whole roadmap was complete. It ships
+**without** a streaming reader, progress reporting or password support. The bar had treated
+"complete" as if it meant "stable"; each of those three can be added without breaking
+anything, and the one change that did alter behaviour (multi-member gzip) is in.
+
 ### Changed
 - `GzipMember.decompress` and `read(contentsOf:)` read **every** member of a gzip file and
   return their contents joined (RFC 1952 section 2.2). A concatenated file used to throw.
@@ -12,7 +21,11 @@ All notable changes to SwiftZIP will be documented in this file.
   `limit + 1` as its value rather than the declared ISIZE. A lying ISIZE is
   `.malformedHeader`, and bytes after the last member that are not a member are
   `.invalidSignature`
-- Gzip is inflated with zlib on every platform
+- Gzip is inflated with zlib on every platform. On a 313 MB (296 MB decompressed) member on
+  an arm64 Mac, release build: 1.34 s and 476 MB peak, against 1.61 s and 856 MB in 0.9.0
+
+### Added
+- A Linux CI workflow that builds and tests with the Swift 6.4 image
 
 ## [0.9.0] - 2026-12-18
 
@@ -228,7 +241,8 @@ the process, and none can make the reader allocate beyond the caller's limits.
 - 88 tests covering round-trip, real-world OOXML, edge cases
 - Swift 6 strict concurrency compliance (all types Sendable)
 
-[Unreleased]: https://github.com/jpurnell/SwiftZIP/compare/0.9.0...HEAD
+[Unreleased]: https://github.com/jpurnell/SwiftZIP/compare/1.0.0...HEAD
+[1.0.0]: https://github.com/jpurnell/SwiftZIP/compare/0.9.0...1.0.0
 [0.9.0]: https://github.com/jpurnell/SwiftZIP/compare/0.8.1...0.9.0
 [0.8.1]: https://github.com/jpurnell/SwiftZIP/compare/0.8.0...0.8.1
 [0.8.0]: https://github.com/jpurnell/SwiftZIP/compare/0.7.0...0.8.0

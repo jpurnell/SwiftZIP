@@ -1,0 +1,107 @@
+import Foundation
+import Testing
+@testable import SwiftZIP
+
+private func run(_ exe: String, _ args: [String], cwd: URL? = nil) throws -> (Data, Int32) {
+    let p = Process(); p.executableURL = URL(fileURLWithPath: exe); p.arguments = args
+    if let cwd { p.currentDirectoryURL = cwd }
+    let out = Pipe(); p.standardOutput = out; p.standardError = FileHandle.nullDevice
+    try p.run(); let d = out.fileHandleForReading.readDataToEndOfFile(); p.waitUntilExit()
+    return (d, p.terminationStatus)
+}
+
+private func corpus() throws -> (URL, [String: Data]) {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("spike-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    var files: [String: Data] = [:]
+    files["text.txt"] = Data(String(repeating: "streaming zip spike line\n", count: 40000).utf8)   // ~1 MB, compressible
+    var rng = SystemRandomNumberGenerator()
+    files["random.bin"] = Data((0..<300_000).map { _ in UInt8.random(in: 0...255, using: &rng) })  // incompressible: Info-ZIP stores it
+    files["empty.dat"] = Data()
+    files["small.txt"] = Data("hi".utf8)
+    for (n, d) in files { try d.write(to: dir.appendingPathComponent(n)) }
+    return (dir, files)
+}
+
+private func replay(_ archive: Data, chunk: Int) throws -> (entries: [String: Data], flags: [String: (bit3: Bool, zip64: Bool, method: UInt16)], peak: Int, dir: Int) {
+    let r = SpikeSequentialReader()
+    var out: [String: Data] = [:], flags: [String: (Bool, Bool, UInt16)] = [:], cur = "", dirN = -1
+    var i = archive.startIndex
+    while i < archive.endIndex {
+        let j = min(i + chunk, archive.endIndex)
+        for e in try r.feed(archive[i..<j]) {
+            switch e {
+            case .start(let p, let m, let b, let z): cur = p; out[p] = Data(); flags[p] = (b, z, m)
+            case .data(let d): out[cur, default: Data()].append(d)
+            case .end: break
+            case .directory(let n): dirN = n
+            }
+        }
+        i = j
+    }
+    try r.finish()
+    return (out, flags.mapValues { ($0.0, $0.1, $0.2) }, r.peakBuffer, dirN)
+}
+
+@Suite("Streaming spike")
+struct SpikeTests {
+    @Test("sequential read of Info-ZIP output piped to a non-seekable stdout, at four chunk sizes")
+    func infoZipPipe() throws {
+        let (dir, files) = try corpus(); defer { try? FileManager.default.removeItem(at: dir) }
+        let (archive, status) = try run("/usr/bin/zip", ["-q", "-r", "-", "."], cwd: dir)
+        #expect(status == 0)
+        for chunk in [1, 7, 4096, 1 << 20] {
+            let r = try replay(archive, chunk: chunk)
+            #expect(r.entries.count == files.count)
+            for (n, d) in files { #expect(r.entries[n] == d, "\(n) chunk \(chunk)") }
+            #expect(r.flags.values.contains { $0.bit3 && $0.method == 8 }, "must exercise the hard path")
+            #expect(r.dir == files.count)
+            if chunk <= 4096 { #expect(r.peak < 200_000, "buffer stays bounded, peak \(r.peak)") }
+        }
+    }
+
+    @Test("sequential read of Python zipfile output with forced zip64 descriptors, streamed to a pipe")
+    func pythonZip64() throws {
+        let script = """
+        import sys, zipfile
+        class W:
+            def __init__(s): s.o = sys.stdout.buffer
+            def write(s, b): return s.o.write(b)
+            def flush(s): s.o.flush()
+        zf = zipfile.ZipFile(W(), 'w', zipfile.ZIP_DEFLATED)
+        for n, d in [('a.txt', b'zip64 descriptor ' * 50000), ('b.bin', bytes(range(256)) * 400)]:
+            with zf.open(n, 'w', force_zip64=True) as f: f.write(d)
+        zf.close()
+        """
+        let (archive, status) = try run("/opt/homebrew/bin/python3", ["-c", script])
+        #expect(status == 0)
+        let r = try replay(archive, chunk: 3)
+        #expect(r.flags["a.txt"]?.zip64 == true && r.flags["a.txt"]?.bit3 == true)
+        #expect(r.entries["a.txt"] == Data(Array(repeating: Array("zip64 descriptor ".utf8), count: 50000).joined()))
+        #expect(r.entries["b.bin"] == Data(Array(repeating: Array(0...255).map { UInt8($0) }, count: 400).joined()))
+    }
+
+    @Test("streaming writer: no seek-back, odd chunks, read by unzip, python, bsdtar and our eager reader")
+    func writer() throws {
+        let (dir, files) = try corpus(); defer { try? FileManager.default.removeItem(at: dir) }
+        var archive = Data()
+        let w = SpikeStreamWriter { archive.append($0) }
+        for (n, d) in files.sorted(by: { $0.key < $1.key }) {
+            try w.begin(path: n, deflate: n != "random.bin" ? true : false)
+            var i = d.startIndex
+            while i < d.endIndex { let j = min(i + 10_007, d.endIndex); try w.write(d[i..<j]); i = j }
+            try w.end()
+        }
+        w.finish()
+        let file = dir.appendingPathComponent("out.zip"); try archive.write(to: file)
+        #expect(try run("/usr/bin/unzip", ["-tq", file.path]).1 == 0)
+        #expect(try run("/opt/homebrew/bin/python3", ["-c", "import zipfile,sys; z=zipfile.ZipFile(sys.argv[1]); sys.exit(0 if z.testzip() is None else 1)", file.path]).1 == 0)
+        #expect(try run("/usr/bin/bsdtar", ["-tf", file.path]).1 == 0)
+        let back = try ZIPReader.read(from: file)
+        #expect(back.count == files.count)
+        for e in back { #expect(files[e.path] == e.data, "\(e.path)") }
+        // and our own sequential reader reads our writer's output
+        let r = try replay(archive, chunk: 5)
+        for (n, d) in files { #expect(r.entries[n] == d) }
+    }
+}
