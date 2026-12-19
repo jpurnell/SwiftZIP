@@ -9,7 +9,7 @@ beyond zlib for the compression itself:
 
 - **ZIP** — the archive format, via ``ZIPReader`` and ``ZIPWriter``. Both understand
   ZIP64, so archives above 4 GiB or 65,535 entries round-trip correctly.
-- **gzip** — the single-stream format, via ``GzipMember``. A gzip file is not a ZIP
+- **gzip** — the stream compression format, via ``GzipMember``. A gzip file is not a ZIP
   file; it is one DEFLATE stream between an RFC 1952 header and trailer. Write one with
   ``GzipMember/compress(_:level:)``.
 
@@ -102,8 +102,12 @@ try Data("{\"ok\":true}\n".utf8).write(to: url)
 let bytes = try GzipMember.read(contentsOf: url)   // .gz or not
 ```
 
-Correctness is checked, not assumed: the trailing CRC-32 is verified against the
+Correctness is checked, not assumed: each member's CRC-32 and size are verified against the
 decompressed bytes, so silent corruption is reported rather than returned.
+
+A gzip file may hold several members back to back, as `cat a.gz b.gz` produces. All of them
+are read and joined, `limit` covers their total, and anything after the last member that is
+not another member is an error.
 
 ## Topics
 

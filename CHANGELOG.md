@@ -4,6 +4,16 @@ All notable changes to SwiftZIP will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- `GzipMember.decompress` and `read(contentsOf:)` read **every** member of a gzip file and
+  return their contents joined (RFC 1952 section 2.2). A concatenated file used to throw.
+  `limit` covers all members together. No signature or `ZIPError` case changed
+- A member over `limit` is now detected while inflating, so `.limitExceeded` reports
+  `limit + 1` as its value rather than the declared ISIZE. A lying ISIZE is
+  `.malformedHeader`, and bytes after the last member that are not a member are
+  `.invalidSignature`
+- Gzip is inflated with zlib on every platform
+
 ## [0.9.0] - 2026-12-18
 
 Gzip can be written as well as read. Additive: no existing signature changes.

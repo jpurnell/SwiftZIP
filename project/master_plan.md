@@ -243,7 +243,7 @@ documented. Those are the Future Considerations below, and each is additive:
 | Streaming reader | yes — new entry points beside `read(from:)` | the main gap; whole archive is held in memory |
 | Progress callback | yes — needs the same incremental path | belongs with streaming, not before it |
 | Linux support | yes — pure-Swift Deflate behind `#if !canImport(Compression)` | untested; `platforms:` declares Apple platforms only (macOS, iOS, watchOS, visionOS since 0.8.0) |
-| Multi-member gzip | behaviour change, so before 1.0 | `GzipMember` reads the first member only |
+| ~~Multi-member gzip~~ | behaviour change, so before 1.0 | ~~`GzipMember` reads the first member only~~ -- done, unreleased |
 | Password-protected archives | yes | no consumer has asked |
 
 If any of these turns out to need a breaking change after all, it takes the version with
@@ -333,7 +333,7 @@ definition of 1.0 rather than a wishlist beside it; see **The road to 1.0** abov
 - ~~ZIP64 for archives > 4 GB~~ -- **shipped.** Listed here as a future consideration
   when the plan was written; it moved to Current Status once SwiftXLSX needed archives
   above the 65,535-entry limit.
-- Multi-member gzip streams (concatenated members) -- `GzipMember` reads the first
+- **Done, unreleased.** Multi-member gzip streams (concatenated members) -- `GzipMember` reads the first
   member only, which covers every file we have. Unlike the rest of this list this one
   changes existing behaviour, so it lands before 1.0 or not at all
 - Password-protected archives

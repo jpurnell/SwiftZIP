@@ -364,15 +364,14 @@ struct UntrustedInputTests {
 
     // MARK: - gzip
 
-    @Test("A 20-byte gzip claiming a 4 GiB ISIZE is refused before allocation")
+    @Test("A 20-byte gzip claiming a 4 GiB ISIZE is refused, and never sizes a buffer")
     func gzipHugeSizeHint() {
         var bytes: [UInt8] = [0x1F, 0x8B, 0x08, 0x00, 0, 0, 0, 0, 0x00, 0xFF]
         bytes += [0x03, 0x00]                  // empty DEFLATE stream
         bytes += [0x00, 0x00, 0x00, 0x00]      // CRC-32
         bytes += [0xFF, 0xFF, 0xFF, 0xFF]      // ISIZE
         let member = Data(bytes)
-        #expect(throws: ZIPError.limitExceeded(.entryUncompressedSize,
-                                               value: 0xFFFF_FFFF, maximum: gibibyte)) {
+        #expect(throws: ZIPError.malformedHeader) {
             _ = try GzipMember.decompress(member)
         }
         #expect(throws: ZIPError.malformedHeader) {

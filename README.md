@@ -12,7 +12,7 @@ the default.
 - Extended timestamps (UT extra field, 1-second precision) with DOS fallback
 - ZIP64 extensions for archives exceeding 65,535 entries or 4GB sizes
 - CRC-32 integrity verification on read
-- Reads standalone gzip members (RFC 1952), a separate container over the same
+- Reads gzip files (RFC 1952), including several members back to back, a separate container over the same
   DEFLATE stream, with the trailing CRC-32 verified
 - Writes gzip members (RFC 1952) with `GzipMember.compress`: deterministic bytes, any
   level, readable by `gunzip` and by `GzipMember.decompress`
@@ -95,9 +95,13 @@ import SwiftZIP
 // Accepts .gz and plain files alike, so a caller that may receive either need not branch
 let bytes = try GzipMember.read(contentsOf: url)
 
-// Or decompress in memory, with the trailing CRC-32 checked
+// Or decompress in memory, with each member's CRC-32 and size checked
 let out = try GzipMember.decompress(gzData)
 ```
+
+A file of several members, such as `cat a.gz b.gz > both.gz`, reads as their contents joined.
+`limit` covers all of them together, and bytes after the last member that are not another
+member are an error.
 
 ### Writing a gzip member
 
@@ -158,7 +162,6 @@ and `..` components itself.
 - No encryption support
 - No multi-disk archive support
 - Archives and gzip members are read into memory; there is no streaming reader yet
-- `GzipMember` reads the first member of a stream, not concatenated multi-member gzip
 
 ## License
 
