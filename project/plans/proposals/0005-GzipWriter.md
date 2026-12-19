@@ -86,15 +86,13 @@ seconds.
 **Resource Budget.** Peak memory is at most 2x the input size plus the zlib state.
 - zlib deflate state: about 256 KB (windowBits 15, memLevel 8).
 - Input: the caller's `Data`, not copied.
-- Output: one buffer of `deflateBound(input)`, which is the input size plus 0.03% plus a
-  few bytes, allocated once. When the result is under half the buffer it is copied once
-  to an exact-size `Data` and the large buffer is released, so a cached 10 MiB to ~1 MiB
-  result holds ~1 MiB, not 10 MiB. That copy briefly adds the result's size, so the
-  transient peak is input + bound + result, which stays under 2.5x only in the worst
-  case and is about 2.1x for compressible JSON. The strict "2x" budget is met in steady
-  state and for incompressible data (no copy); the compressible-data transient is
-  measured and reported.
-- A 10 MiB input therefore needs about 21 MB peak, so streaming is not warranted.
+- Output: one `malloc`'d buffer of `deflateBound(input)` (input plus 0.03% plus a few
+  bytes), never zero-filled, so only the pages zlib writes become resident. It is then
+  `realloc`-shrunk to the result and handed to `Data(bytesNoCopy:)`: no copy, and a cached
+  result holds its own size. (An earlier draft copied when the result was under half the
+  buffer; the shrink makes that unnecessary.) Measured: +2.8 MB for 10 MiB of JSON, +10.9 MB
+  for 10 MiB of random bytes, i.e. about 1.3x and 2.04x of the input in total.
+- Streaming is not warranted: the budget is met.
 
 ## 6. Tests (written first)
 
