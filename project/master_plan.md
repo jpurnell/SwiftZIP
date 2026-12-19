@@ -124,6 +124,7 @@ public enum GzipMember: Sendable {
     public static func isGzip(_ data: Data) -> Bool
     public static func decompress(_ data: Data, limit: UInt64 = ZIPLimits.defaultMaxEntryUncompressedSize) throws -> Data
     public static func read(contentsOf url: URL, limit: UInt64 = ZIPLimits.defaultMaxEntryUncompressedSize) throws -> Data
+    public static func compress(_ data: Data, level: CompressionLevel = .normal) throws -> Data   // 0.9.0
 }
 
 public enum ZlibStream: Sendable {
@@ -198,9 +199,12 @@ public enum ZIPError: Error, Equatable, Sendable {
       declared sizes, `ZIPLimits` ceilings on ZIP, gzip and zlib reads
 - [x] watchOS 10 and visionOS 1 declared in `platforms:` (0.8.0), verified by
       `xcodebuild` for generic watchOS (arm64 and arm64_32) and visionOS
-- [x] 168 tests passing
+- [x] gzip writer (`GzipMember.compress`, 0.9.0) -- one deterministic RFC 1952 member, zlib on
+      every platform; also fixes reading an empty member. Prompted by ijs-dashboard-server
+      needing `Content-Encoding: gzip`. `plans/proposals/0005-GzipWriter.md`
+- [x] 184 tests passing
 
-### Library Status: v0.8.1 shipped (untrusted input; zlib pointer lifetimes)
+### Library Status: v0.9.0 (gzip writer) on main, untagged; v0.8.1 is the last tag (untrusted input; zlib pointer lifetimes)
 
 The library handles the complete read/write cycle for ZIP archives with stored and
 Deflated entries, including ZIP64. It is the ZIP backend for SwiftXLSX, and now also
@@ -307,6 +311,15 @@ Not on the original roadmap at all: it was prompted by a consumer (polar-ble-sdk
 replacing an unmaintained ZIP library over a path-traversal advisory, which made the
 question "what does a hostile archive cost us?" concrete.
 
+### Phase 6¾: gzip writer (0.9.0)
+- [x] `GzipMember.compress(_:level:)` -- not on the original roadmap (the plan listed gzip as
+      read-only); prompted by a consumer serving `Content-Encoding: gzip`
+- [x] Round trip, `gunzip` cross-check (fixtures verified with the system tools), exact
+      header and trailer bytes, level ordering, determinism, >= 5x on repetitive JSON
+- [x] Streaming form deliberately **not** built: the plain form peaks at about 2x the input
+      (1.3x for compressible JSON), inside the stated budget. Revisit with 0004
+- [ ] Linux run -- not made from this repository yet
+
 ### Phase 7: 1.0 — the items below, complete
 
 These were "Future Considerations" when the plan was written. They are now the
@@ -324,7 +337,7 @@ definition of 1.0 rather than a wishlist beside it; see **The road to 1.0** abov
 
 ---
 
-**Last Updated:** 2026-10-02 -- zlib pointer lifetimes fixed and tagged 0.8.1 (PR #3): the zlib calls in
+**Last Updated:** 2026-12-18 -- 0.9.0 gzip writer added (`GzipMember.compress`, empty-member read fixed); Public API, Current Status, Roadmap and test count (184) reconciled; "gzip reader" wording in README and DocC now reads reader and writer. Previously: 2026-10-02 -- zlib pointer lifetimes fixed and tagged 0.8.1 (PR #3): the zlib calls in
 `Deflate` now run inside the buffer closures, the Linux inflate path is tested on every
 platform, and the test count is 168. Earlier the same day: 0.8.0 tagged after PR #2 merged (status heading and CHANGELOG
 date reconciled). Untrusted-input hardening: Added `ZIPLimits` and `ZIPError.limitExceeded` to the Public API

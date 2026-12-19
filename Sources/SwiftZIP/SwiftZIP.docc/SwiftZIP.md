@@ -1,6 +1,6 @@
 # ``SwiftZIP``
 
-Read and write ZIP archives, and read gzip members, in pure Swift.
+Read and write ZIP archives, and read and write gzip members, in pure Swift.
 
 ## Overview
 
@@ -10,7 +10,8 @@ beyond zlib for the compression itself:
 - **ZIP** — the archive format, via ``ZIPReader`` and ``ZIPWriter``. Both understand
   ZIP64, so archives above 4 GiB or 65,535 entries round-trip correctly.
 - **gzip** — the single-stream format, via ``GzipMember``. A gzip file is not a ZIP
-  file; it is one DEFLATE stream between an RFC 1952 header and trailer.
+  file; it is one DEFLATE stream between an RFC 1952 header and trailer. Write one with
+  ``GzipMember/compress(_:level:)``.
 
 Every read path is total: malformed, truncated, or hostile input throws a
 ``ZIPError`` and never traps. One vocabulary covers all three containers — which one
@@ -41,6 +42,20 @@ import SwiftZIP
 
 let entries = [ZIPEntry(path: "notes.txt", data: Data("hello".utf8))]
 let archive = try ZIPWriter.write(entries: entries)
+```
+
+### Writing a gzip member
+
+``GzipMember/compress(_:level:)`` makes one deterministic RFC 1952 member, suitable for a
+`Content-Encoding: gzip` response body:
+
+```swift
+import Foundation
+import SwiftZIP
+
+let json = Data(#"{"findings":[]}"#.utf8)
+let body = try GzipMember.compress(json, level: .best)
+print(try GzipMember.decompress(body) == json)
 ```
 
 ### Reading untrusted input

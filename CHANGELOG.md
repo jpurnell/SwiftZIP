@@ -4,6 +4,33 @@ All notable changes to SwiftZIP will be documented in this file.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-18
+
+Gzip can be written as well as read. Additive: no existing signature changes.
+
+### Added
+- `GzipMember.compress(_:level:)`: one RFC 1952 member from `Data`. Header is
+  `1f 8b 08 00 00000000 XFL FF` (no name, `MTIME` 0, `OS` 255; `XFL` 2 for `.best`, 4 for
+  `.fastest`, else 0), then raw DEFLATE, then CRC-32 and ISIZE little-endian. The same input
+  and level give the same bytes. It always uses zlib (never the Compression framework), so it
+  is the same code on every platform. Input is not copied; the output is one `malloc`'d buffer
+  of zlib's bound, trimmed to the result. Inputs over 4 GiB are fed to zlib in 1 GiB spans and
+  carry ISIZE modulo 2^32, as RFC 1952 defines
+- `GzipWriterTests`, with fixtures written by the new writer and verified with the system
+  `gunzip -c` and `gzip -t`
+
+### Fixed
+- `GzipMember.decompress` could not read an empty member (declared size 0): it asked the
+  decoder for a 1-byte buffer and treated 0 bytes produced as a failure. Found by the
+  writer's empty-input round trip. An empty member now reads as empty `Data`
+
+### Notes
+- Measured on an arm64 Mac, 10 MiB of repetitive JSON: 8.7x at `.normal` (1.2 MB), 7.0x at
+  `.fastest`, 9.6x at `.best`; about 0.07 s at `.normal`, 0.03 s at `.fastest`, 0.2 s at
+  `.best` (release). Peak memory above the input: about 3 MB for that JSON, about 11 MB for
+  10 MiB of incompressible data
+- Linux has not been run from this repository; see the project summary
+
 ## [0.8.1] - 2026-10-02
 
 ### Fixed
@@ -188,7 +215,8 @@ the process, and none can make the reader allocate beyond the caller's limits.
 - 88 tests covering round-trip, real-world OOXML, edge cases
 - Swift 6 strict concurrency compliance (all types Sendable)
 
-[Unreleased]: https://github.com/jpurnell/SwiftZIP/compare/0.8.1...HEAD
+[Unreleased]: https://github.com/jpurnell/SwiftZIP/compare/0.9.0...HEAD
+[0.9.0]: https://github.com/jpurnell/SwiftZIP/compare/0.8.1...0.9.0
 [0.8.1]: https://github.com/jpurnell/SwiftZIP/compare/0.8.0...0.8.1
 [0.8.0]: https://github.com/jpurnell/SwiftZIP/compare/0.7.0...0.8.0
 [0.7.0]: https://github.com/jpurnell/SwiftZIP/compare/0.6.0...0.7.0

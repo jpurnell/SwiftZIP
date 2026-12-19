@@ -81,8 +81,13 @@ public enum GzipMember: Sendable {
         // Fails only where Int is 32 bits and ISIZE is at least 2 GiB.
         guard let sizeHint = Int(exactly: declaredSize) else { throw ZIPError.malformedHeader }
 
-        let inflated = try Deflate.decompress(payload,
-                                              uncompressedSize: max(sizeHint, 1))
+        // A declared size of 0 is an empty member, which `GzipMember.compress` writes for
+        // empty input. The decoders treat "produced 0 bytes" as failure when asked for a
+        // 1-byte buffer, so an empty member is checked as exactly that: a stream that
+        // inflates to nothing.
+        let inflated = sizeHint == 0
+            ? try Deflate.decompressWithZlib(payload, uncompressedSize: 0)
+            : try Deflate.decompress(payload, uncompressedSize: sizeHint)
         let actualCRC = CRC32.calculate(inflated)
         guard actualCRC == expectedCRC else {
             throw ZIPError.checksumMismatch(path: nil, expected: expectedCRC, actual: actualCRC)
