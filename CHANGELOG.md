@@ -4,6 +4,26 @@ All notable changes to SwiftZIP will be documented in this file.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-19
+
+Streaming, for ZIP and gzip, reading and writing. Additive: no existing signature changes.
+
+### Added
+- `GzipStream.decompress(_:limit:)` and `GzipStream.compress(_:level:)` over any
+  `AsyncSequence` of `Data`
+- `ZIPStreamReader`: reads from a source that cannot seek, and checks every entry against
+  the central directory
+- `ZIPStreamWriter`: writes to a sink that cannot seek back, with data descriptors and a
+  ZIP64 policy
+- `ZIPArchive`: lists an archive from a seekable source and reads one entry at a time
+- `ZIPByteSource` and `ZIPByteSink`, with `Data` and file forms; `ZIPEntryHeader`,
+  `ZIPProgress`, `ZIPStreamError`
+- Progress callbacks on the streaming ZIP reader and writer
+
+### Fixed
+- `ZIPWriter` trapped on a modification date past January 2038 or past 2107. Such dates are
+  now held at the last value the field can carry
+
 ## [1.0.0] - 2026-12-19
 
 The first stable release: all non-streaming ZIP and gzip, on Apple platforms and Linux.
@@ -241,7 +261,8 @@ the process, and none can make the reader allocate beyond the caller's limits.
 - 88 tests covering round-trip, real-world OOXML, edge cases
 - Swift 6 strict concurrency compliance (all types Sendable)
 
-[Unreleased]: https://github.com/jpurnell/SwiftZIP/compare/1.0.0...HEAD
+[Unreleased]: https://github.com/jpurnell/SwiftZIP/compare/1.1.0...HEAD
+[1.1.0]: https://github.com/jpurnell/SwiftZIP/compare/1.0.0...1.1.0
 [1.0.0]: https://github.com/jpurnell/SwiftZIP/compare/0.9.0...1.0.0
 [0.9.0]: https://github.com/jpurnell/SwiftZIP/compare/0.8.1...0.9.0
 [0.8.1]: https://github.com/jpurnell/SwiftZIP/compare/0.8.0...0.8.1

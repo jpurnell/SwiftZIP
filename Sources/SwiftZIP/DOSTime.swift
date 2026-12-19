@@ -5,6 +5,15 @@ import Foundation
 /// MS-DOS time has 2-second resolution and covers 1980-01-01 to 2107-12-31.
 enum DOSTime: Sendable {
 
+    /// Seconds since 1970 for the extended-timestamp field, which holds 32 signed bits.
+    /// A date outside that range (past January 2038) is held at the nearest end.
+    static func unixSeconds(_ date: Date) -> Int32 {
+        let seconds = date.timeIntervalSince1970
+        guard seconds < Double(Int32.max) else { return Int32.max }
+        guard seconds > Double(Int32.min) else { return Int32.min }
+        return Int32(seconds)
+    }
+
     /// Encodes a `Date` into MS-DOS time and date fields.
     ///
     /// - Parameter date: The date to encode.
@@ -17,7 +26,8 @@ enum DOSTime: Sendable {
             from: date
         )
 
-        let year = max((comps.year ?? 1980) - 1980, 0)
+        // The field holds seven bits: 1980 to 2107.
+        let year = min(max((comps.year ?? 1980) - 1980, 0), 127)
         let month = comps.month ?? 1
         let day = comps.day ?? 1
         let hour = comps.hour ?? 0

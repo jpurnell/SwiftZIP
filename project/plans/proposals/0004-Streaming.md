@@ -1,6 +1,6 @@
 # Design Proposal: streaming read and write, non-seekable sources, and progress (SwiftZIP 1.1)
 
-**Status:** Approved for 1.1. Written 2026-12-18 after a design spike (section 2).
+**Status:** Implemented in 1.1.0; section 12 records where the build differs. Written 2026-12-18 after a design spike (section 2).
 **Parent:** `0003-MultiMemberGzip.md` (1.0 scope; section 4.4 argues streaming is additive), `project/master_plan.md` "The road to 1.0".
 **Owner direction (2026-12-18):** streaming must cover **read and write**, and **non-seekable** sources and sinks are in scope. Progress rides on it.
 **Everything marked verified was run in the spike.** Everything marked UNVERIFIED was not.
@@ -147,3 +147,22 @@ It is **not** achievable by 2026-12-21 alongside 0003's 1.0 work. Sequence: 0003
 | 4 | Add streaming for **gzip** too (`GzipMember` is eager and multi-member work already builds the incremental inflater)? | Yes, same release, small |
 | 5 | Streaming **write of the central directory in a non-seekable sink** needs the whole directory in memory: acceptable? | Yes, bounded by `maxEntryCount` |
 | 6 | Platforms: the package declares macOS, iOS, watchOS and visionOS; `AsyncSequence` and actors are available on all. Linux becomes verified in 0003. | As declared |
+
+## 12. As built (1.1.0)
+
+- **Gzip** streaming is `GzipStream.decompress` and `GzipStream.compress`, both over any
+  `AsyncSequence` of `Data`.
+- **Progress** is a callback on the reader and writer, not a field on every event.
+- **The directory cross-check** matches records to entries by local header offset, so a
+  directory sorted differently from the file passes; every entry must appear exactly once.
+  It also checks the end record's entry count and directory offset.
+- **No separate expansion check** for entries of undeclared size: DEFLATE cannot exceed
+  1032:1, and the running counts are held to the limits.
+- **`ZIPStreamError`** has no source or sink cases: their errors are passed through unchanged.
+- **`ZIPKnownSize`** is not a type. A stored entry whose header gives `crc32` and
+  `uncompressedSize` is written without a descriptor.
+- **`ZIPLimits`** gained no field; passes are a fixed 256 KiB.
+- An unsigned descriptor on a stored entry is reported when the input ends like a whole
+  archive with no comment; otherwise as `truncated`.
+- Measured on an arm64 Mac: writing a 1 GiB ZIP entry and round-tripping 1 GiB of gzip
+  peaked at 13 MB resident. Output accepted by `unzip -t`, Python `zipfile`, `bsdtar`, `gzip`.

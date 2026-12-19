@@ -87,7 +87,7 @@ do {
 ``GzipMember`` and ``ZlibStream`` take the same ceiling as a `limit:` argument.
 
 ``ZIPReader``, ``GzipMember`` and ``ZlibStream`` read their whole input into memory and
-return their whole output.
+return their whole output; see Streaming for data that should not be held.
 
 A later minor release may add a ``ZIPError`` case. Include `@unknown default` when you
 `switch` over it.
@@ -115,6 +115,42 @@ A gzip file may hold several members back to back, as `cat a.gz b.gz` produces. 
 are read and joined, `limit` covers their total, and anything after the last member that is
 not another member is an error.
 
+### Streaming
+
+Each of these holds one chunk at a time, whatever the size of the data.
+
+```swift
+import Foundation
+import SwiftZIP
+
+func streamingRoundTrip(folder: URL) async throws {
+    let url = folder.appendingPathComponent("out.zip")
+    let sink = try ZIPFileSink(url: url)
+    let writer = ZIPStreamWriter(to: sink)
+    try await writer.beginEntry(ZIPEntryHeader(path: "log.txt"))
+    try await writer.write(Data("one line\n".utf8))
+    try await writer.endEntry()
+    try await writer.finish()
+    try await sink.close()
+
+    let archive = try await ZIPArchive(source: ZIPFileSource(url: url))
+    for entry in archive.entries {
+        for try await piece in archive.body(of: entry) {
+            print(entry.path, piece.count)
+        }
+    }
+
+    let chunks = try ZIPFileSource(url: url).chunks()
+    for try await piece in GzipStream.compress(chunks) {
+        print("compressed", piece.count)
+    }
+}
+```
+
+``ZIPStreamReader`` reads from a source that cannot seek. The central directory comes last,
+so it checks each entry against it at the end: do nothing irreversible with what it delivers
+until the `.directory` event arrives.
+
 ## Topics
 
 ### Reading and writing archives
@@ -122,6 +158,16 @@ not another member is an error.
 - ``ZIPReader``
 - ``ZIPWriter``
 - ``ZIPEntry``
+
+### Streaming
+
+- ``ZIPStreamReader``
+- ``ZIPStreamWriter``
+- ``ZIPArchive``
+- ``GzipStream``
+- ``ZIPByteSource``
+- ``ZIPByteSink``
+- ``ZIPStreamError``
 
 ### Reading gzip and zlib
 

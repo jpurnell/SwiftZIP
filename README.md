@@ -22,6 +22,37 @@ the default.
   limits stop decompression bombs (see [Reading untrusted input](#reading-untrusted-input))
 - Swift 6 strict concurrency compliance (all types Sendable)
 
+## Streaming
+
+For data that is too large to hold, or arrives from a pipe or socket. Memory stays flat
+whatever the size.
+
+<!-- docs:illustrative -->
+```swift
+// Gzip, either direction, over any AsyncSequence of Data
+for try await piece in GzipStream.decompress(chunks, limit: 4 << 30) { try await sink.write(piece) }
+for try await piece in GzipStream.compress(chunks) { try await sink.write(piece) }
+
+// ZIP from a source that cannot seek
+for try await event in ZIPStreamReader(chunks) { handle(event) }
+
+// ZIP from a file, one entry at a time
+let archive = try await ZIPArchive(source: ZIPFileSource(url: url))
+for try await piece in archive.body(of: archive.entries[0]) { try await sink.write(piece) }
+
+// ZIP to a sink that cannot seek back
+let writer = ZIPStreamWriter(to: sink)
+try await writer.beginEntry(ZIPEntryHeader(path: "log.txt"))
+try await writer.write(chunk)
+try await writer.endEntry()
+try await writer.finish()
+```
+
+A forward-only ZIP reader learns what the archive claims to hold only at its end. It checks
+every entry against that central directory and throws on a mismatch, so do nothing
+irreversible until the `.directory` event arrives. Contents from any streaming reader are
+checked at the end of each entry or member, after they have been delivered.
+
 ## Requirements
 
 - Swift 6.2+ (swift-tools-version 6.2)
@@ -36,7 +67,7 @@ Add SwiftZIP to your `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/jpurnell/SwiftZIP.git", from: "1.0.0"),
+    .package(url: "https://github.com/jpurnell/SwiftZIP.git", from: "1.1.0"),
 ]
 ```
 
@@ -161,7 +192,11 @@ and `..` components itself.
 
 - No encryption support
 - No multi-disk archive support
-- Archives and gzip files are read into memory; there is no streaming reader yet (planned for 1.1)
+- `ZIPReader`, `ZIPWriter`, `GzipMember` and `ZlibStream` work in memory; zlib streams have no
+  streaming form
+- The streaming ZIP readers refuse encrypted entries; the forward-only one also refuses
+  archives with bytes before the first entry, and stored entries whose data descriptor has
+  no signature
 
 ## Versioning
 

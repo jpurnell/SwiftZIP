@@ -52,7 +52,7 @@ public enum ZIPWriter: Sendable {
             extra.appendUInt64(localHeaderOffset)
         }
         if let date = modificationDate {
-            let unixTime = Int32(date.timeIntervalSince1970)
+            let unixTime = DOSTime.unixSeconds(date)
             extra.appendUInt16(0x5455)           // UT tag
             extra.appendUInt16(5)                // size: 1 flag byte + 4 mtime bytes
             extra.append(0x01)                   // flags: mtime present
@@ -78,7 +78,7 @@ public enum ZIPWriter: Sendable {
             extra.appendUInt64(localHeaderOffset)
         }
         if let date = modificationDate {
-            let unixTime = Int32(date.timeIntervalSince1970)
+            let unixTime = DOSTime.unixSeconds(date)
             extra.appendUInt16(0x5455)           // UT tag
             extra.appendUInt16(5)                // size: 1 flag byte + 4 mtime bytes
             extra.append(0x01)                   // flags: mtime present

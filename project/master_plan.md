@@ -47,6 +47,7 @@ SwiftZIP/
 │   ├── ZIPLimits.swift          -- Ceilings on untrusted input (0.8.0)
 │   ├── CompressionMethod.swift  -- .stored / .deflated
 │   ├── GzipMember.swift         -- Read RFC 1952 gzip members (header + DEFLATE + CRC-32)
+│   ├── Streaming/               -- AsyncSequence readers and writers (1.1.0)
 │   ├── GzipWriter.swift         -- Write RFC 1952 gzip members
 │   ├── RawInflater.swift        -- Inflate DEFLATE streams inside a buffer, reporting bytes used
 │   ├── ZlibStream.swift         -- Read RFC 1950 zlib streams of unknown output size
@@ -206,9 +207,10 @@ public enum ZIPError: Error, Equatable, Sendable {
 - [x] gzip writer (`GzipMember.compress`, 0.9.0) -- one deterministic RFC 1952 member, zlib on
       every platform; also fixes reading an empty member. Prompted by ijs-dashboard-server
       needing `Content-Encoding: gzip`. `plans/proposals/0005-GzipWriter.md`
-- [x] 184 tests passing
+- [x] multi-member gzip reading (1.0.0); streaming ZIP and gzip (1.1.0)
+- [x] 228 tests passing
 
-### Library Status: v0.9.0 (gzip writer) on main, untagged; v0.8.1 is the last tag (untrusted input; zlib pointer lifetimes)
+### Library Status: v1.1.0 (ZIP and gzip, in memory and streaming; Apple platforms and Linux)
 
 The library handles the complete read/write cycle for ZIP archives with stored and
 Deflated entries, including ZIP64. It is the ZIP backend for SwiftXLSX, and now also
@@ -229,7 +231,7 @@ inherited into 1.0, which freezes the vocabulary.
 1. ~~Development-guidelines setup~~ -- done, vendored
 2. ~~Writer compression support (Deflate on write, not just read)~~ -- shipped
 3. ~~One error vocabulary across the three containers~~ -- shipped in 0.7.0
-4. Streaming reader for large archives -- still the main gap, and now the largest
+4. **Done, 1.1.0.** ~~Streaming reader for large archives~~ -- still the main gap, and now the largest
    single item standing between here and 1.0. `GzipMember` decodes a 313 MB member to
    620 MB in memory, which works but does not scale.
 
@@ -249,8 +251,8 @@ documented. Those are the Future Considerations below, and each is additive:
 
 | For 1.0 | Additive? | Why it is not done |
 |---|---|---|
-| Streaming read and write | yes — new entry points beside `read(from:)` | planned for 1.1 (`plans/proposals/0004-Streaming.md`) |
-| Progress callback | yes — needs the same incremental path | planned for 1.1, with streaming |
+| Streaming read and write | yes — new entry points beside `read(from:)` | done in 1.1.0 (`plans/proposals/0004-Streaming.md`) |
+| Progress callback | yes — needs the same incremental path | done in 1.1.0 |
 | ~~Linux support~~ | yes | ~~untested~~ -- done: built and tested on x86_64 and aarch64; CI added in 1.0.0 |
 | ~~Multi-member gzip~~ | behaviour change, so before 1.0 | ~~`GzipMember` reads the first member only~~ -- done in 1.0.0 |
 | Password-protected archives | yes | no consumer has asked |
@@ -337,7 +339,7 @@ question "what does a hostile archive cost us?" concrete.
 These were "Future Considerations" when the plan was written. They are now the
 definition of 1.0 rather than a wishlist beside it; see **The road to 1.0** above.
 
-- Streaming reader (process entries without loading entire archive into memory)
+- **Done, 1.1.0.** Streaming read and write, ZIP and gzip, with progress. (Process entries without loading entire archive into memory)
 - **Done, 1.0.0.** ~~Linux support (pure-Swift Deflate behind `#if !canImport(Compression)`)~~ -- uses the system zlib
 - ~~ZIP64 for archives > 4 GB~~ -- **shipped.** Listed here as a future consideration
   when the plan was written; it moved to Current Status once SwiftXLSX needed archives
@@ -349,7 +351,8 @@ definition of 1.0 rather than a wishlist beside it; see **The road to 1.0** abov
 
 ---
 
-**Last Updated:** 2026-12-18 -- 0.9.0 gzip writer added (`GzipMember.compress`, empty-member read fixed); Public API, Current Status, Roadmap and test count (184) reconciled; "gzip reader" wording in README and DocC now reads reader and writer. Previously: 2026-10-02 -- zlib pointer lifetimes fixed and tagged 0.8.1 (PR #3): the zlib calls in
+**Last Updated:** 2026-12-19 -- reconciled for 1.1.0: streaming shipped, status heading and test count (228)
+corrected (both were missed at 1.0.0). Previously, 2026-12-18: 0.9.0 gzip writer added (`GzipMember.compress`, empty-member read fixed); Public API, Current Status, Roadmap and test count (184) reconciled; "gzip reader" wording in README and DocC now reads reader and writer. Previously: 2026-10-02 -- zlib pointer lifetimes fixed and tagged 0.8.1 (PR #3): the zlib calls in
 `Deflate` now run inside the buffer closures, the Linux inflate path is tested on every
 platform, and the test count is 168. Earlier the same day: 0.8.0 tagged after PR #2 merged (status heading and CHANGELOG
 date reconciled). Untrusted-input hardening: Added `ZIPLimits` and `ZIPError.limitExceeded` to the Public API
