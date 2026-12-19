@@ -318,7 +318,8 @@ question "what does a hostile archive cost us?" concrete.
       header and trailer bytes, level ordering, determinism, >= 5x on repetitive JSON
 - [x] Streaming form deliberately **not** built: the plain form peaks at about 2x the input
       (1.3x for compressible JSON), inside the stated budget. Revisit with 0004
-- [ ] Linux run -- not made from this repository yet
+- [ ] Linux run -- required by the owner (2026-12-18); `scripts/linux-check.sh` added, but the
+      copy to Starscream was refused by the permission classifier, so NOT yet run
 
 ### Phase 7: 1.0 — the items below, complete
 

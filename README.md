@@ -25,7 +25,10 @@ the default.
 ## Requirements
 
 - Swift 6.2+ (swift-tools-version 6.2)
-- macOS 14+ / iOS 17+ / watchOS 10+ / visionOS 1+
+- macOS 14+ / iOS 17+ / watchOS 10+ / visionOS 1+, and Linux (Swift 6.2+). Linux uses zlib
+  for every compression and decompression (the Apple Compression framework is not used
+  there) and needs zlib's headers: `apt install zlib1g-dev` (Debian/Ubuntu) or
+  `yum install zlib-devel`. `scripts/linux-check.sh` builds and tests on a Linux host.
 
 ## Installation
 

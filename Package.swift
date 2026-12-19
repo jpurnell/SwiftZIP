@@ -15,7 +15,11 @@ let package = Package(
     targets: [
         .systemLibrary(
             name: "CZlib",
-            path: "Sources/CZlib"
+            path: "Sources/CZlib",
+            // Tells SwiftPM what to install when zlib's headers are missing. Linux needs
+            // the development package (`apt install zlib1g-dev`); Apple platforms ship zlib.
+            pkgConfig: "zlib",
+            providers: [.apt(["zlib1g-dev"]), .yum(["zlib-devel"]), .brew(["zlib"])]
         ),
         .target(
             name: "SwiftZIP",
