@@ -27,12 +27,15 @@ and leave the project documents matching the code.
 - Shipped proposals moved to `project/plans/completed/`; master plan reconciled; the migration
   report moved to `project/summaries/archive/`.
 - Build output cleared across the workspace with `quality-gate clean sweep`.
+- Seven stale `// LIVE:` comments removed (228 tests and the gate passed).
+- Follow-on work outside this repository (a tooling release and status updates) is recorded in
+  those repositories. Nothing from it changes SwiftZIP.
 
 ## 4. Mandatory Quality Gate
 
 `quality-gate --check all --no-cache`, 2026-12-20: **passed, 53 of 53 checkers**.
 At the time, older `// LIVE:` comments suppressed six findings and acknowledged one; they were
-removed afterwards and the gate passed again.
+removed afterwards and the gate passed again. Session closed 2026-12-20.
 
 ## 5. Project State Updates
 
