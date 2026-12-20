@@ -2,8 +2,6 @@ import Foundation
 import Testing
 @testable import SwiftZIP
 
-private struct SinkFailure: Error, Equatable {}
-
 private actor FailingSink: ZIPByteSink {
     func write(_ data: Data) async throws { throw SinkFailure() }
 }

@@ -4,6 +4,19 @@ All notable changes to SwiftZIP will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- `ZIPStreamWriter` calls now throw `CancellationError` in a cancelled task even when the
+  compressor has nothing to send yet. `write` could previously succeed.
+- `GzipStream.decompress` no longer delivers further pieces from buffered input after its
+  task is cancelled.
+
+### Tests
+
+- Streaming: cancellation, failing sources and sinks, the ZIP64 `.never` limits, lying data
+  descriptors, duplicate and maximum-length names, every chunk size for a small archive,
+  back-pressure, and memory use over 512 MiB streams.
+
 ### Documentation
 
 - Every Swift example in the README now compiles, and the quality gate checks them

@@ -244,6 +244,14 @@ public actor ZIPStreamWriter {
             broken = true
             throw ZIPStreamError.writerState("calls overlapped")
         }
+        // Checked here because a call need not reach the sink: the compressor may hold
+        // everything it is given.
+        do {
+            try Task.checkCancellation()
+        } catch {
+            broken = true
+            throw error
+        }
         busy = true
     }
 

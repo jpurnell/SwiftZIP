@@ -60,6 +60,9 @@ public enum GzipStream: Sendable {
 
             /// The next piece of output, or `nil` at the end.
             public mutating func next() async throws -> Data? {
+                // Before any output: buffered input can give piece after piece without
+                // the source being asked again.
+                try Task.checkCancellation()
                 var output = try reader.step()
                 while output == nil, !reader.isFinished {
                     try Task.checkCancellation()
