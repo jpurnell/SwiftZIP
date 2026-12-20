@@ -33,3 +33,7 @@ status:
 # for: a gate that predates the fix should refuse to run, not fail us with
 # findings we cannot fix.
 minimumGateVersion: "2026-09-19"
+
+# Compile the examples in README.md too, not only those in the DocC catalogue.
+doc-code:
+  includeReadme: true

@@ -4,6 +4,11 @@ All notable changes to SwiftZIP will be documented in this file.
 
 ## [Unreleased]
 
+### Documentation
+
+- Every Swift example in the README now compiles, and the quality gate checks them
+  (`doc-code.includeReadme`). Before this it compiled only the DocC catalogue.
+
 ## [1.1.0] - 2026-12-19
 
 Streaming, for ZIP and gzip, reading and writing. Additive: no existing signature changes.

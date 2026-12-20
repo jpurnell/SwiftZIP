@@ -27,25 +27,36 @@ the default.
 For data that is too large to hold, or arrives from a pipe or socket. Memory stays flat
 whatever the size.
 
-<!-- docs:illustrative -->
 ```swift
-// Gzip, either direction, over any AsyncSequence of Data
-for try await piece in GzipStream.decompress(chunks, limit: 4 << 30) { try await sink.write(piece) }
-for try await piece in GzipStream.compress(chunks) { try await sink.write(piece) }
+import Foundation
+import SwiftZIP
+
+// Gzip, either direction. Any AsyncSequence of Data works; this one reads a file in pieces.
+func recompress(_ input: ZIPSourceChunks, to sink: some ZIPByteSink) async throws {
+    let plain = GzipStream.decompress(input, limit: 4 << 30)
+    for try await piece in GzipStream.compress(plain) { try await sink.write(piece) }
+}
 
 // ZIP from a source that cannot seek
-for try await event in ZIPStreamReader(chunks) { handle(event) }
+func list(_ input: ZIPSourceChunks) async throws {
+    for try await event in ZIPStreamReader(input) { print(event) }
+}
 
 // ZIP from a file, one entry at a time
-let archive = try await ZIPArchive(source: ZIPFileSource(url: url))
-for try await piece in archive.body(of: archive.entries[0]) { try await sink.write(piece) }
+func extractFirst(of url: URL, to sink: some ZIPByteSink) async throws {
+    let archive = try await ZIPArchive(source: ZIPFileSource(url: url))
+    guard let entry = archive.entries.first else { return }
+    for try await piece in archive.body(of: entry) { try await sink.write(piece) }
+}
 
 // ZIP to a sink that cannot seek back
-let writer = ZIPStreamWriter(to: sink)
-try await writer.beginEntry(ZIPEntryHeader(path: "log.txt"))
-try await writer.write(chunk)
-try await writer.endEntry()
-try await writer.finish()
+func writeLog(_ chunk: Data, to sink: some ZIPByteSink) async throws {
+    let writer = ZIPStreamWriter(to: sink)
+    try await writer.beginEntry(ZIPEntryHeader(path: "log.txt"))
+    try await writer.write(chunk)
+    try await writer.endEntry()
+    try await writer.finish()
+}
 ```
 
 A forward-only ZIP reader learns what the archive claims to hold only at its end. It checks
@@ -63,18 +74,23 @@ checked at the end of each entry or member, after they have been delivered.
 
 ## Installation
 
-Add SwiftZIP to your `Package.swift`:
+Add SwiftZIP to your `Package.swift`, as a package dependency and as a dependency of your
+target:
 
 ```swift
-dependencies: [
-    .package(url: "https://github.com/jpurnell/SwiftZIP.git", from: "1.1.0"),
-]
-```
+// swift-tools-version: 6.2
+import PackageDescription
 
-Then add it as a dependency to your target:
-
-```swift
-.target(name: "YourTarget", dependencies: ["SwiftZIP"]),
+let package = Package(
+    name: "YourPackage",
+    platforms: [.macOS(.v14)],
+    dependencies: [
+        .package(url: "https://github.com/jpurnell/SwiftZIP.git", from: "1.1.0"),
+    ],
+    targets: [
+        .target(name: "YourTarget", dependencies: ["SwiftZIP"]),
+    ]
+)
 ```
 
 ## Usage
@@ -84,50 +100,52 @@ Then add it as a dependency to your target:
 ```swift
 import SwiftZIP
 
-let entries = [
-    ZIPEntry(path: "hello.txt", data: Data("Hello, World!".utf8)),
-    ZIPEntry(path: "data.xml", data: Data("<root/>".utf8), method: .deflated, compressionLevel: .best),
-    ZIPEntry(path: "script.sh", data: Data("#!/bin/sh".utf8), unixPermissions: 0o755),
-    ZIPEntry.directory("src/"),
-]
+func writeArchive(to fileURL: URL) throws -> Data {
+    let entries = [
+        ZIPEntry(path: "hello.txt", data: Data("Hello, World!".utf8)),
+        ZIPEntry(path: "data.xml", data: Data("<root/>".utf8), method: .deflated, compressionLevel: .best),
+        ZIPEntry(path: "script.sh", data: Data("#!/bin/sh".utf8), unixPermissions: 0o755),
+        ZIPEntry.directory("src/"),
+    ]
 
-// Write to Data
-let archiveData = try ZIPWriter.write(entries: entries)
+    // Write to file
+    try ZIPWriter.write(entries: entries, to: fileURL)
 
-// Write to file
-try ZIPWriter.write(entries: entries, to: fileURL)
+    // Write to Data
+    return try ZIPWriter.write(entries: entries)
+}
 ```
 
 ### Reading a ZIP archive
 
 ```swift
-import SwiftZIP
+func readArchive(_ archiveData: Data) throws {
+    // Read all entries
+    for entry in try ZIPReader.read(from: archiveData) {
+        print("\(entry.path): \(entry.data.count) bytes")
+    }
 
-// Read all entries
-let entries = try ZIPReader.read(from: archiveData)
-for entry in entries {
-    print("\(entry.path): \(entry.data.count) bytes")
+    // Read a single entry by path
+    if let entry = try ZIPReader.readEntry(named: "hello.txt", from: archiveData) {
+        print(String(decoding: entry.data, as: UTF8.self))
+    }
+
+    // List entry paths without extracting
+    print(try ZIPReader.listEntries(in: archiveData))
 }
-
-// Read a single entry by path
-if let entry = try ZIPReader.readEntry(named: "hello.txt", from: archiveData) {
-    let text = String(decoding: entry.data, as: UTF8.self)
-}
-
-// List entry paths without extracting
-let paths = try ZIPReader.listEntries(in: archiveData)
 ```
 
 ### Reading a gzip file
 
 ```swift
-import SwiftZIP
+func readGzip(file url: URL, data gzData: Data) throws -> (Data, Data) {
+    // Accepts .gz and plain files alike, so a caller that may receive either need not branch
+    let bytes = try GzipMember.read(contentsOf: url)
 
-// Accepts .gz and plain files alike, so a caller that may receive either need not branch
-let bytes = try GzipMember.read(contentsOf: url)
-
-// Or decompress in memory, with each member's CRC-32 and size checked
-let out = try GzipMember.decompress(gzData)
+    // Or decompress in memory, with each member's CRC-32 and size checked
+    let out = try GzipMember.decompress(gzData)
+    return (bytes, out)
+}
 ```
 
 A file of several members, such as `cat a.gz b.gz > both.gz`, reads as their contents joined.
@@ -137,11 +155,12 @@ member are an error.
 ### Writing a gzip member
 
 ```swift
-import SwiftZIP
-
-// One RFC 1952 member, for a `Content-Encoding: gzip` response body or a .gz file
-let body = try GzipMember.compress(jsonData)                 // .normal
-let smallest = try GzipMember.compress(jsonData, level: .best)
+func compressResponse(_ jsonData: Data) throws -> (body: Data, smallest: Data) {
+    // One RFC 1952 member, for a `Content-Encoding: gzip` response body or a .gz file
+    let body = try GzipMember.compress(jsonData)                 // .normal
+    let smallest = try GzipMember.compress(jsonData, level: .best)
+    return (body, smallest)
+}
 ```
 
 The header carries no name and no time (`MTIME` 0, `OS` 255), so the same input and level
@@ -173,13 +192,16 @@ The defaults are far above any document, spreadsheet, or firmware package, and f
 what a decompression bomb would demand. Callers with smaller payloads should say so:
 
 ```swift
-let limits = ZIPLimits(maxEntryUncompressedSize: 16 << 20,   // 16 MiB
-                       maxTotalUncompressedSize: 64 << 20,
-                       maxEntryCount: 64)
-let entries = try ZIPReader.read(from: downloadedData, limits: limits)
+func readUntrusted(_ downloadedData: Data, gzip gzData: Data, zlib zlibData: Data) throws {
+    let limits = ZIPLimits(maxEntryUncompressedSize: 16 << 20,   // 16 MiB
+                           maxTotalUncompressedSize: 64 << 20,
+                           maxEntryCount: 64)
+    let entries = try ZIPReader.read(from: downloadedData, limits: limits)
 
-let gz = try GzipMember.decompress(gzData, limit: 16 << 20)
-let raw = try ZlibStream.inflate(zlibData, limit: 16 << 20)
+    let gz = try GzipMember.decompress(gzData, limit: 16 << 20)
+    let raw = try ZlibStream.inflate(zlibData, limit: 16 << 20)
+    print(entries.count, gz.count, raw.count)
+}
 ```
 
 Every existing call compiles unchanged and gets `ZIPLimits.default`.
