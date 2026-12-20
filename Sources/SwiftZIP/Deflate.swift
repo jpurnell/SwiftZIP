@@ -167,7 +167,6 @@ enum Deflate: Sendable {
     /// unavailable (Linux). Internal so the tests run it on every platform.
     ///
     /// As in ``compressWithZlib(_:level:)``, `inflate` is called inside both buffer closures.
-    // LIVE: used on non-Apple platforms where Compression framework is unavailable
     static func decompressWithZlib(
         _ data: Data, uncompressedSize: Int
     ) throws -> Data {

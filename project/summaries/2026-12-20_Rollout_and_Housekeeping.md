@@ -31,7 +31,8 @@ and leave the project documents matching the code.
 ## 4. Mandatory Quality Gate
 
 `quality-gate --check all --no-cache`, 2026-12-20: **passed, 53 of 53 checkers**.
-Six findings are suppressed and one acknowledged by older `// LIVE:` comments (see below).
+At the time, older `// LIVE:` comments suppressed six findings and acknowledged one; they were
+removed afterwards and the gate passed again.
 
 ## 5. Project State Updates
 
@@ -48,8 +49,7 @@ Nothing is in flight. `HANDOFF.md` (local, untracked) lists the optional follow-
 
 - [ ] Fill the 1.1 test gaps, starting with writer cancellation
 - [ ] Run the tests on aarch64 Linux (last done at 0.9.0)
-- [ ] Decide on the `// LIVE:` comments in `CompressionLevel`, `CompressionMethod` and `Deflate`:
-      they silence the unreachable checker, which the no-suppression rule forbids
+- [x] ~~Decide on the `// LIVE:` comments~~ -- removed 2026-12-20; the checker passes without them
 - [ ] Cut a patch release if the README fix should reach a tag
 
 ### Blockers
