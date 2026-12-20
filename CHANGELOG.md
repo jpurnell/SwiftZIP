@@ -4,6 +4,10 @@ All notable changes to SwiftZIP will be documented in this file.
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-20
+
+Fixes to streaming. Upgrade if you read files through `ZIPFileSource`.
+
 ### Fixed
 
 - `ZIPFileSource` no longer keeps everything it has read in memory on Apple platforms.
@@ -283,7 +287,8 @@ the process, and none can make the reader allocate beyond the caller's limits.
 - 88 tests covering round-trip, real-world OOXML, edge cases
 - Swift 6 strict concurrency compliance (all types Sendable)
 
-[Unreleased]: https://github.com/jpurnell/SwiftZIP/compare/1.1.0...HEAD
+[Unreleased]: https://github.com/jpurnell/SwiftZIP/compare/1.1.1...HEAD
+[1.1.1]: https://github.com/jpurnell/SwiftZIP/compare/1.1.0...1.1.1
 [1.1.0]: https://github.com/jpurnell/SwiftZIP/compare/1.0.0...1.1.0
 [1.0.0]: https://github.com/jpurnell/SwiftZIP/compare/0.9.0...1.0.0
 [0.9.0]: https://github.com/jpurnell/SwiftZIP/compare/0.8.1...0.9.0

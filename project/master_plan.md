@@ -210,7 +210,7 @@ public enum ZIPError: Error, Equatable, Sendable {
 - [x] multi-member gzip reading (1.0.0); streaming ZIP and gzip (1.1.0)
 - [x] 228 tests passing
 
-### Library Status: v1.1.0 (ZIP and gzip, in memory and streaming; Apple platforms and Linux)
+### Library Status: v1.1.1 (ZIP and gzip, in memory and streaming; Apple platforms and Linux)
 
 The library handles the complete read/write cycle for ZIP archives with stored and
 Deflated entries, including ZIP64. It is the ZIP backend for SwiftXLSX, and now also
@@ -351,7 +351,8 @@ definition of 1.0 rather than a wishlist beside it; see **The road to 1.0** abov
 
 ---
 
-**Last Updated:** 2026-12-20 -- shipped proposals moved to `plans/completed/`; README examples are now
+**Last Updated:** 2026-12-20 -- 1.1.1: file-source memory and two cancellation fixes; the 1.1 streaming
+test cases that had been planned and not written are in (255 tests). Earlier that day: shipped proposals moved to `plans/completed/`; README examples are now
 compiled by the gate (`doc-code.includeReadme`). Previously, 2026-12-19: reconciled for 1.1.0: streaming shipped, status heading and test count (228)
 corrected (both were missed at 1.0.0). Previously, 2026-12-18: 0.9.0 gzip writer added (`GzipMember.compress`, empty-member read fixed); Public API, Current Status, Roadmap and test count (184) reconciled; "gzip reader" wording in README and DocC now reads reader and writer. Previously: 2026-10-02 -- zlib pointer lifetimes fixed and tagged 0.8.1 (PR #3): the zlib calls in
 `Deflate` now run inside the buffer closures, the Linux inflate path is tested on every

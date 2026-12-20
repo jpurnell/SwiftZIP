@@ -85,7 +85,7 @@ let package = Package(
     name: "YourPackage",
     platforms: [.macOS(.v14)],
     dependencies: [
-        .package(url: "https://github.com/jpurnell/SwiftZIP.git", from: "1.1.0"),
+        .package(url: "https://github.com/jpurnell/SwiftZIP.git", from: "1.1.1"),
     ],
     targets: [
         .target(name: "YourTarget", dependencies: ["SwiftZIP"]),
