@@ -34,6 +34,18 @@ public struct ZIPDataSource: ZIPByteSource {
     }
 }
 
+/// Runs `body` and releases what Foundation autoreleased in it.
+///
+/// A long asynchronous loop may never drain the pool it runs in, so without this each read
+/// of a file stays in memory until the loop ends. Linux has no autorelease pools.
+private func drained<Result>(_ body: () throws -> Result) rethrows -> Result {
+    #if canImport(ObjectiveC)
+    try autoreleasepool(invoking: body)
+    #else
+    try body()
+    #endif
+}
+
 /// A file as a ``ZIPByteSource``, and as a sequence of chunks.
 public actor ZIPFileSource: ZIPByteSource {
     /// The size of the file when it was opened.
@@ -51,7 +63,7 @@ public actor ZIPFileSource: ZIPByteSource {
     public func read(at offset: UInt64, count: Int) async throws -> Data {
         guard count > 0, offset < length else { return Data() }
         try handle.seek(toOffset: offset)
-        return try handle.read(upToCount: count) ?? Data()
+        return try drained { try handle.read(upToCount: count) ?? Data() }
     }
 
     /// The file's contents in order, `size` bytes at a time.

@@ -27,14 +27,23 @@ actor CountingSink: ZIPByteSink {
     }
 }
 
-/// Holds every write until it is opened.
+/// Takes a number of writes, then holds every one until it is opened.
 actor GatedSink: ZIPByteSink {
+    private var free: Int
     private var isOpen = false
     private var waiting: [CheckedContinuation<Void, Never>] = []
     private(set) var arrivals = 0
 
+    init(passing free: Int = 0) {
+        self.free = free
+    }
+
     func write(_ data: Data) async throws {
         arrivals += 1
+        if free > 0 {
+            free -= 1
+            return
+        }
         guard !isOpen else { return }
         await withCheckedContinuation { waiting.append($0) }
     }
@@ -180,3 +189,20 @@ func residentBytes() throws -> UInt64 {
 }
 
 struct MemoryUnreadable: Error {}
+
+/// The most this process has grown by since the meter was made.
+struct MemoryMeter {
+    private let baseline: UInt64
+    private var peak: UInt64
+
+    init() throws {
+        baseline = try residentBytes()
+        peak = baseline
+    }
+
+    var growth: UInt64 { peak - baseline }
+
+    mutating func sample() throws {
+        peak = max(peak, try residentBytes())
+    }
+}

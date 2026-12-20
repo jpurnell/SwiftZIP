@@ -6,6 +6,9 @@ All notable changes to SwiftZIP will be documented in this file.
 
 ### Fixed
 
+- `ZIPFileSource` no longer keeps everything it has read in memory on Apple platforms.
+  Reading a 512 MiB entry through it grew the process by about 510 MiB; `chunks()` and
+  `ZIPArchive` over a file were both affected.
 - `ZIPStreamWriter` calls now throw `CancellationError` in a cancelled task even when the
   compressor has nothing to send yet. `write` could previously succeed.
 - `GzipStream.decompress` no longer delivers further pieces from buffered input after its
@@ -15,7 +18,8 @@ All notable changes to SwiftZIP will be documented in this file.
 
 - Streaming: cancellation, failing sources and sinks, the ZIP64 `.never` limits, lying data
   descriptors, duplicate and maximum-length names, every chunk size for a small archive,
-  back-pressure, and memory use over 512 MiB streams.
+  back-pressure from the consumer to the source, and a 32 MiB ceiling on memory growth
+  over 512 MiB streams, each measured in its own process.
 
 ### Documentation
 
