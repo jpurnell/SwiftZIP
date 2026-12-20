@@ -1,6 +1,6 @@
 # Design Proposal: One Error Vocabulary
 
-**Status:** Approved for 0.7.0
+**Status:** Shipped in 0.7.0
 **Created:** 2026-09-19
 **Scope:** Breaking change to the public error surface; no behaviour change
 

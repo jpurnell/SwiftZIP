@@ -1,6 +1,6 @@
 # Design Proposal: Gzip Member Reading
 
-**Status:** Draft — awaiting review
+**Status:** Shipped (`GzipMember`). ~~Draft — awaiting review~~
 **Master Plan Reference:** compression formats
 
 ---

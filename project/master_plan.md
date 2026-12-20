@@ -176,7 +176,7 @@ public enum ZIPError: Error, Equatable, Sendable {
 5. ~~**No ZIP64.** Maximum archive size is 4 GB, maximum entry count is 65,535. Sufficient for document formats. Documented limitation.~~ — **superseded.** "Sufficient for document formats" was wrong within three months: SwiftXLSX needed archives past the 65,535-entry limit, and ZIP64 shipped. Recorded rather than deleted, because the reasoning was sound and the premise was not.
 6. **No encryption.** Encrypted entries return `unsupportedCompressionMethod`. Documented limitation. Still true.
 7. **Data descriptor support.** Reader handles bit 3 flag (sizes stored after entry data).
-8. **One error vocabulary.** Every container throws `ZIPError`; which one failed is told by the call site, not carried in the error. See `plans/proposals/0002-UnifiedErrors.md`. Settled in 0.7.0 because 1.0 freezes it.
+8. **One error vocabulary.** Every container throws `ZIPError`; which one failed is told by the call site, not carried in the error. See `plans/completed/0002-UnifiedErrors.md`. Settled in 0.7.0 because 1.0 freezes it.
 9. **Input is untrusted (0.8.0).** Every size, count, and offset read from the input is converted with `Int(exactly:)` and range ends are overflow-checked, so no input can trap. Declared sizes are checked before allocation twice: against what the format allows (stored sizes must agree; DEFLATE cannot expand past 1032:1) and against caller-overridable `ZIPLimits`. Until 0.8.0 the reader trusted declared sizes, which was tolerable while every consumer read archives it had written itself, and stopped being tolerable when polar-ble-sdk proposed reading firmware fetched over the network.
 
 ---
@@ -206,7 +206,7 @@ public enum ZIPError: Error, Equatable, Sendable {
       `xcodebuild` for generic watchOS (arm64 and arm64_32) and visionOS
 - [x] gzip writer (`GzipMember.compress`, 0.9.0) -- one deterministic RFC 1952 member, zlib on
       every platform; also fixes reading an empty member. Prompted by ijs-dashboard-server
-      needing `Content-Encoding: gzip`. `plans/proposals/0005-GzipWriter.md`
+      needing `Content-Encoding: gzip`. `plans/completed/0005-GzipWriter.md`
 - [x] multi-member gzip reading (1.0.0); streaming ZIP and gzip (1.1.0)
 - [x] 228 tests passing
 
@@ -231,9 +231,9 @@ inherited into 1.0, which freezes the vocabulary.
 1. ~~Development-guidelines setup~~ -- done, vendored
 2. ~~Writer compression support (Deflate on write, not just read)~~ -- shipped
 3. ~~One error vocabulary across the three containers~~ -- shipped in 0.7.0
-4. **Done, 1.1.0.** ~~Streaming reader for large archives~~ -- still the main gap, and now the largest
+4. **Done, 1.1.0.** ~~Streaming reader for large archives -- still the main gap, and now the largest
    single item standing between here and 1.0. `GzipMember` decodes a 313 MB member to
-   620 MB in memory, which works but does not scale.
+   620 MB in memory, which works but does not scale.~~
 
 ### The road to 1.0
 
@@ -251,7 +251,7 @@ documented. Those are the Future Considerations below, and each is additive:
 
 | For 1.0 | Additive? | Why it is not done |
 |---|---|---|
-| Streaming read and write | yes — new entry points beside `read(from:)` | done in 1.1.0 (`plans/proposals/0004-Streaming.md`) |
+| Streaming read and write | yes — new entry points beside `read(from:)` | done in 1.1.0 (`plans/completed/0004-Streaming.md`) |
 | Progress callback | yes — needs the same incremental path | done in 1.1.0 |
 | ~~Linux support~~ | yes | ~~untested~~ -- done: built and tested on x86_64 and aarch64; CI added in 1.0.0 |
 | ~~Multi-member gzip~~ | behaviour change, so before 1.0 | ~~`GzipMember` reads the first member only~~ -- done in 1.0.0 |
@@ -309,9 +309,9 @@ it — the promise is semver, not a date.
 - [x] `GzipMember.Failure` and `ZlibStream.Failure` folded into `ZIPError`
 - [x] Fifteen cases across three types reduced to seven in one
 - [x] Loose `#expect(throws: (any Error).self)` in `ZlibStreamTests` tightened to named cases
-- [x] `plans/proposals/0002-UnifiedErrors.md` records the mapping and the reasoning
+- [x] `plans/completed/0002-UnifiedErrors.md` records the mapping and the reasoning
 
-### Phase 6½: Untrusted Input (0.8.0, unreleased)
+### Phase 6½: Untrusted Input (0.8.0)
 - [x] Every archive-supplied integer converted with `Int(exactly:)`; range ends overflow-checked
 - [x] Declared sizes checked for plausibility and against `ZIPLimits` before allocation
 - [x] `GzipMember` ISIZE capped and checked against the payload; `ZlibStream` output ceiling
@@ -351,7 +351,8 @@ definition of 1.0 rather than a wishlist beside it; see **The road to 1.0** abov
 
 ---
 
-**Last Updated:** 2026-12-19 -- reconciled for 1.1.0: streaming shipped, status heading and test count (228)
+**Last Updated:** 2026-12-20 -- shipped proposals moved to `plans/completed/`; README examples are now
+compiled by the gate (`doc-code.includeReadme`). Previously, 2026-12-19: reconciled for 1.1.0: streaming shipped, status heading and test count (228)
 corrected (both were missed at 1.0.0). Previously, 2026-12-18: 0.9.0 gzip writer added (`GzipMember.compress`, empty-member read fixed); Public API, Current Status, Roadmap and test count (184) reconciled; "gzip reader" wording in README and DocC now reads reader and writer. Previously: 2026-10-02 -- zlib pointer lifetimes fixed and tagged 0.8.1 (PR #3): the zlib calls in
 `Deflate` now run inside the buffer closures, the Linux inflate path is tested on every
 platform, and the test count is 168. Earlier the same day: 0.8.0 tagged after PR #2 merged (status heading and CHANGELOG

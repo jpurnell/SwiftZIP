@@ -1,7 +1,7 @@
 # Design Proposal: Writer Deflate, Modification Timestamps, and ZIP64 Extensions
 
 **Date:** 2026-06-02
-**Status:** Proposed
+**Status:** Shipped. ~~Proposed~~
 **Master Plan Reference:** Phase 4 — Polish
 
 ---
