@@ -50,10 +50,12 @@ Nothing is in flight. `HANDOFF.md` (local, untracked) lists the optional follow-
 
 ### Pending Tasks
 
-- [ ] Fill the 1.1 test gaps, starting with writer cancellation
+- [x] ~~Fill the 1.1 test gaps, starting with writer cancellation~~ -- done 2026-12-20. They
+  should have been in place before 1.1.0: the plan listed them. They found two cancellation
+  bugs, fixed on `main`, not yet tagged. 251 tests pass on macOS arm64 and Linux x86_64.
 - [ ] Run the tests on aarch64 Linux (last done at 0.9.0)
 - [x] ~~Decide on the `// LIVE:` comments~~ -- removed 2026-12-20; the checker passes without them
-- [ ] Cut a patch release if the README fix should reach a tag
+- [ ] Cut 1.1.1 for the cancellation fixes and the README fix
 
 ### Blockers
 
